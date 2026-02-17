@@ -1,7 +1,23 @@
 package com.project
 
 import dev.langchain4j.model.ollama.OllamaChatModel
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import io.ktor.server.application.*
+import io.ktor.server.engine.*
+import io.ktor.server.netty.*
+import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import kotlinx.serialization.Serializable
 import java.time.Duration
+
+@Serializable
+data class ChatRequest(val message: String)
+
+@Serializable
+data class ChatResponse(val response: String)
 
 fun main() {
     val model = OllamaChatModel.builder()
@@ -10,17 +26,24 @@ fun main() {
         .timeout(Duration.ofSeconds(120))
         .build()
 
-    println("Чат с llama3.2. Введите 'выход' для завершения.")
-    println("─".repeat(50))
+    embeddedServer(Netty, port = 8080) {
+        install(ContentNegotiation) {
+            json()
+        }
 
-    while (true) {
-        print("\nВы: ")
-        val input = readLine()?.trim() ?: break
-        if (input.isBlank()) continue
-        if (input.lowercase() == "выход") break
+        routing {
+            get("/") {
+                val html = this::class.java.classLoader
+                    .getResource("static/index.html")!!
+                    .readText()
+                call.respondText(html, ContentType.Text.Html)
+            }
 
-        println("llama3.2: ${model.chat(input)}")
-    }
-
-    println("До свидания!")
+            post("/api/chat") {
+                val request = call.receive<ChatRequest>()
+                val answer = model.chat(request.message)
+                call.respond(ChatResponse(response = answer))
+            }
+        }
+    }.start(wait = true)
 }
