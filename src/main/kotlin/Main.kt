@@ -1,5 +1,7 @@
 package com.project
 
+import dev.langchain4j.data.message.SystemMessage
+import dev.langchain4j.data.message.UserMessage
 import dev.langchain4j.model.ollama.OllamaChatModel
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -14,18 +16,17 @@ import kotlinx.serialization.Serializable
 import java.time.Duration
 
 @Serializable
-data class ChatRequest(val message: String)
+data class ChatRequest(
+    val message: String,
+    val temperature: Double = 0.7,
+    val maxTokens: Int = 500,
+    val systemPrompt: String = ""
+)
 
 @Serializable
 data class ChatResponse(val response: String)
 
 fun main() {
-    val model = OllamaChatModel.builder()
-        .baseUrl("http://localhost:11434")
-        .modelName("llama3.2")
-        .timeout(Duration.ofSeconds(120))
-        .build()
-
     embeddedServer(Netty, port = 8080) {
         install(ContentNegotiation) {
             json()
@@ -41,7 +42,23 @@ fun main() {
 
             post("/api/chat") {
                 val request = call.receive<ChatRequest>()
-                val answer = model.chat(request.message)
+
+                val model = OllamaChatModel.builder()
+                    .baseUrl("http://localhost:11434")
+                    .modelName("llama3.2")
+                    .temperature(request.temperature)
+                    .numPredict(request.maxTokens)
+                    .timeout(Duration.ofSeconds(120))
+                    .build()
+
+                val messages = buildList {
+                    if (request.systemPrompt.isNotBlank()) {
+                        add(SystemMessage.from(request.systemPrompt))
+                    }
+                    add(UserMessage.from(request.message))
+                }
+
+                val answer = model.chat(messages).aiMessage().text()
                 call.respond(ChatResponse(response = answer))
             }
         }
