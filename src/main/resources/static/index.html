@@ -98,6 +98,86 @@
         }
         #system-prompt:focus { border-color: #533483; }
 
+        /* Data section */
+        #data-section {
+            background: #12192e;
+            border-bottom: 1px solid #0f3460;
+            padding: 10px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        #no-data {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        #upload-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            background: #1a1a2e;
+            border: 1px dashed #533483;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            color: #a78bfa;
+            transition: border-style 0.1s;
+        }
+        #upload-label:hover { border-style: solid; }
+        #file-input { display: none; }
+        #no-data-status {
+            font-size: 12px;
+            opacity: 0.4;
+        }
+        #data-loaded {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .data-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        #data-info {
+            font-size: 13px;
+            color: #a78bfa;
+            font-weight: 600;
+        }
+        #clear-btn {
+            padding: 3px 10px;
+            font-size: 12px;
+            background: transparent;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            color: #e0e0e0;
+            cursor: pointer;
+        }
+        #clear-btn:hover { background: #1a1a2e; }
+        .hints-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .hints-label {
+            font-size: 11px;
+            opacity: 0.4;
+            white-space: nowrap;
+        }
+        .hint {
+            font-size: 12px;
+            padding: 4px 12px;
+            background: #1a1a2e;
+            border: 1px solid #0f3460;
+            border-radius: 12px;
+            cursor: pointer;
+            color: #e0e0e0;
+        }
+        .hint:hover { border-color: #533483; color: #a78bfa; }
+
         /* Chat */
         #chat {
             flex: 1;
@@ -188,6 +268,7 @@
 <body>
     <header>llama3.2 — локальный чат</header>
 
+    <!-- Settings (День 29) -->
     <div id="settings">
         <div class="settings-row">
             <div class="setting-group">
@@ -216,6 +297,27 @@
         </div>
     </div>
 
+    <!-- Data section (День 30) -->
+    <div id="data-section">
+        <div id="no-data">
+            <label id="upload-label" for="file-input">↑ Загрузить данные (CSV / JSON / .log)</label>
+            <input type="file" id="file-input" accept=".csv,.json,.log,.txt">
+            <span id="no-data-status">Файл не загружен — модель работает в обычном режиме</span>
+        </div>
+        <div id="data-loaded">
+            <div class="data-header">
+                <span id="data-info"></span>
+                <button type="button" id="clear-btn">Очистить</button>
+            </div>
+            <div class="hints-row">
+                <span class="hints-label">Спросите:</span>
+                <span class="hint">Какая информация встречается чаще всего?</span>
+                <span class="hint">Есть ли аномалии или выбросы?</span>
+                <span class="hint">Сделай краткое резюме по данным</span>
+            </div>
+        </div>
+    </div>
+
     <div id="chat">
         <div id="loading">Думаю</div>
     </div>
@@ -226,18 +328,15 @@
     </form>
 
     <script>
-        const chat      = document.getElementById('chat');
-        const loading   = document.getElementById('loading');
-        const form      = document.getElementById('form');
-        const input     = document.getElementById('input');
-        const roleSelect    = document.getElementById('role');
-        const tempSlider    = document.getElementById('temp');
-        const tempVal       = document.getElementById('temp-val');
-        const tokensSlider  = document.getElementById('tokens');
-        const tokensVal     = document.getElementById('tokens-val');
-        const systemPrompt  = document.getElementById('system-prompt');
-        const toggleBtn     = document.getElementById('toggle-prompt');
-        const promptArea    = document.getElementById('prompt-area');
+        // ── Settings (День 29) ──────────────────────────────
+        const roleSelect   = document.getElementById('role');
+        const tempSlider   = document.getElementById('temp');
+        const tempVal      = document.getElementById('temp-val');
+        const tokensSlider = document.getElementById('tokens');
+        const tokensVal    = document.getElementById('tokens-val');
+        const systemPrompt = document.getElementById('system-prompt');
+        const toggleBtn    = document.getElementById('toggle-prompt');
+        const promptArea   = document.getElementById('prompt-area');
 
         const presets = {
             general:    { temp: 0.7, tokens: 500,  prompt: 'You are a helpful and concise assistant.' },
@@ -247,36 +346,82 @@
         };
 
         const roleNames = {
-            general:    'General',
-            code:       'Code Assistant',
-            translator: 'Translator',
-            creative:   'Creative'
+            general: 'General', code: 'Code Assistant',
+            translator: 'Translator', creative: 'Creative'
         };
 
-        // Slider display
         tempSlider.addEventListener('input', () => {
             tempVal.textContent = parseFloat(tempSlider.value).toFixed(1);
         });
         tokensSlider.addEventListener('input', () => {
             tokensVal.textContent = tokensSlider.value;
         });
-
-        // Role preset
         roleSelect.addEventListener('change', () => {
             const p = presets[roleSelect.value];
-            tempSlider.value   = p.temp;
+            tempSlider.value = p.temp;
             tempVal.textContent = p.temp.toFixed(1);
-            tokensSlider.value  = p.tokens;
+            tokensSlider.value = p.tokens;
             tokensVal.textContent = p.tokens;
-            systemPrompt.value  = p.prompt;
+            systemPrompt.value = p.prompt;
         });
-
-        // Toggle system prompt
         toggleBtn.addEventListener('click', () => {
             const open = promptArea.style.display === 'block';
             promptArea.style.display = open ? 'none' : 'block';
             toggleBtn.textContent = open ? 'System Prompt ▾' : 'System Prompt ▴';
         });
+
+        // ── Data section (День 30) ──────────────────────────
+        const fileInput    = document.getElementById('file-input');
+        const noData       = document.getElementById('no-data');
+        const noDataStatus = document.getElementById('no-data-status');
+        const dataLoaded   = document.getElementById('data-loaded');
+        const dataInfo     = document.getElementById('data-info');
+        const clearBtn     = document.getElementById('clear-btn');
+
+        let isDataLoaded = false;
+
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            noDataStatus.textContent = 'Загрузка...';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                dataInfo.textContent = `📄 ${data.fileName} · ${data.rows} строк · контекст 8192`;
+                noData.style.display = 'none';
+                dataLoaded.style.display = 'flex';
+                isDataLoaded = true;
+            } catch {
+                noDataStatus.textContent = 'Ошибка загрузки файла';
+            }
+        });
+
+        clearBtn.addEventListener('click', async () => {
+            await fetch('/api/clear', { method: 'POST' });
+            fileInput.value = '';
+            noData.style.display = 'flex';
+            noDataStatus.textContent = 'Файл не загружен — модель работает в обычном режиме';
+            dataLoaded.style.display = 'none';
+            isDataLoaded = false;
+        });
+
+        document.querySelectorAll('.hint').forEach(hint => {
+            hint.addEventListener('click', () => {
+                input.value = hint.textContent;
+                input.focus();
+            });
+        });
+
+        // ── Chat ────────────────────────────────────────────
+        const chat    = document.getElementById('chat');
+        const loading = document.getElementById('loading');
+        const form    = document.getElementById('form');
+        const input   = document.getElementById('input');
 
         function addMessage(text, role, botLabel) {
             const div = document.createElement('div');
@@ -296,6 +441,9 @@
             if (!text) return;
 
             const currentRole = roleSelect.value;
+            const botLabel = isDataLoaded
+                ? `llama3.2 · Аналитик данных · t=${parseFloat(tempSlider.value).toFixed(1)}`
+                : `llama3.2 · ${roleNames[currentRole]} · t=${parseFloat(tempSlider.value).toFixed(1)}`;
 
             addMessage(text, 'user');
             input.value = '';
@@ -316,7 +464,7 @@
                     })
                 });
                 const data = await res.json();
-                addMessage(data.response, 'bot', `llama3.2 · ${roleNames[currentRole]} · t=${parseFloat(tempSlider.value).toFixed(1)}`);
+                addMessage(data.response, 'bot', botLabel);
             } catch (err) {
                 addMessage('Ошибка: ' + err.message, 'bot', 'llama3.2');
             } finally {

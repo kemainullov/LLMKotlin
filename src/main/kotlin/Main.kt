@@ -4,6 +4,7 @@ import dev.langchain4j.data.message.SystemMessage
 import dev.langchain4j.data.message.UserMessage
 import dev.langchain4j.model.ollama.OllamaChatModel
 import io.ktor.http.*
+import io.ktor.http.content.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
@@ -15,6 +16,11 @@ import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import java.time.Duration
 
+private const val MAX_DATA_CHARS = 6000
+
+private var loadedData = ""
+private var loadedFileName = ""
+
 @Serializable
 data class ChatRequest(
     val message: String,
@@ -25,6 +31,9 @@ data class ChatRequest(
 
 @Serializable
 data class ChatResponse(val response: String)
+
+@Serializable
+data class UploadResponse(val fileName: String, val rows: Int)
 
 fun main() {
     embeddedServer(Netty, port = 8080) {
@@ -40,20 +49,57 @@ fun main() {
                 call.respondText(html, ContentType.Text.Html)
             }
 
+            post("/api/upload") {
+                val multipart = call.receiveMultipart()
+                multipart.forEachPart { part ->
+                    if (part is PartData.FileItem) {
+                        loadedFileName = part.originalFileName ?: "file"
+                        val raw = part.streamProvider().bufferedReader().readText()
+                        loadedData = if (raw.length > MAX_DATA_CHARS)
+                            raw.take(MAX_DATA_CHARS) + "\n[данные усечены до $MAX_DATA_CHARS символов]"
+                        else
+                            raw
+                    }
+                    part.dispose()
+                }
+                val rows = loadedData.lines().count { it.isNotBlank() }
+                call.respond(UploadResponse(fileName = loadedFileName, rows = rows))
+            }
+
+            post("/api/clear") {
+                loadedData = ""
+                loadedFileName = ""
+                call.respond(HttpStatusCode.OK)
+            }
+
             post("/api/chat") {
                 val request = call.receive<ChatRequest>()
+                val hasData = loadedData.isNotBlank()
+
+                val systemMessage = if (hasData) {
+                    """You are a data analyst. The user has provided the following data for analysis.
+
+FILE: $loadedFileName
+DATA:
+$loadedData
+
+Answer questions about this data concisely and accurately. Point out patterns, anomalies, or statistics when relevant. If asked for a summary, be structured."""
+                } else {
+                    request.systemPrompt
+                }
 
                 val model = OllamaChatModel.builder()
                     .baseUrl("http://localhost:11434")
                     .modelName("llama3.2")
                     .temperature(request.temperature)
                     .numPredict(request.maxTokens)
+                    .numCtx(if (hasData) 8192 else 2048)
                     .timeout(Duration.ofSeconds(120))
                     .build()
 
                 val messages = buildList {
-                    if (request.systemPrompt.isNotBlank()) {
-                        add(SystemMessage.from(request.systemPrompt))
+                    if (systemMessage.isNotBlank()) {
+                        add(SystemMessage.from(systemMessage))
                     }
                     add(UserMessage.from(request.message))
                 }

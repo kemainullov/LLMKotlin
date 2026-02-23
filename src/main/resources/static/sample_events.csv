@@ -1,0 +1,7 @@
+date,user,event,error
+2024-01-01,alice,login,null
+2024-01-01,bob,purchase,null
+2024-01-02,alice,logout,null
+2024-01-02,charlie,login,404
+2024-01-03,bob,login,500
+2024-01-03,alice,purchase,null
