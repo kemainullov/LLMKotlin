@@ -266,7 +266,10 @@
     </style>
 </head>
 <body>
-    <header>llama3.2 — локальный чат</header>
+    <header>
+        llama3.2 — локальный чат
+        <span id="profile-greeting" style="font-size:13px; font-weight:400; opacity:0.5; margin-left:14px;"></span>
+    </header>
 
     <!-- Settings (День 29) -->
     <div id="settings">
@@ -328,6 +331,26 @@
     </form>
 
     <script>
+        // ── День 31: Персонализация ─────────────────────────
+        async function loadProfile() {
+            try {
+                const res = await fetch('/api/profile');
+                const p = await res.json();
+                if (p.name) {
+                    document.getElementById('profile-greeting').textContent = `· Привет, ${p.name}!`;
+                    document.title = `Чат · ${p.name}`;
+                    const note = document.createElement('div');
+                    note.style.cssText = 'align-self:center; font-size:11px; opacity:0.35; text-align:center; padding:4px 0 0;';
+                    const parts = [];
+                    if (p.about) parts.push(p.about);
+                    if (p.interests && p.interests.length) parts.push('интересы: ' + p.interests.join(', '));
+                    note.textContent = `Профиль загружен · ${parts.join(' · ')}`;
+                    chat.insertBefore(note, loading);
+                }
+            } catch {}
+        }
+        loadProfile();
+
         // ── Settings (День 29) ──────────────────────────────
         const roleSelect   = document.getElementById('role');
         const tempSlider   = document.getElementById('temp');

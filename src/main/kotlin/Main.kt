@@ -14,12 +14,57 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
 import java.time.Duration
 
 private const val MAX_DATA_CHARS = 6000
 
 private var loadedData = ""
 private var loadedFileName = ""
+private val profile = loadProfile()
+
+// ── День 31: Персонализация ──────────────────────────────────────────────────
+
+@Serializable
+data class UserProfile(
+    val name: String = "",
+    val about: String = "",
+    val language: String = "",
+    val style: String = "",
+    val interests: List<String> = emptyList()
+)
+
+fun loadProfile(): UserProfile {
+    val file = File("profile.json")
+    if (!file.exists()) {
+        println("profile.json not found — running without personalization")
+        return UserProfile()
+    }
+    return try {
+        val result = Json { ignoreUnknownKeys = true }.decodeFromString<UserProfile>(file.readText())
+        println("Profile loaded: ${result.name.ifBlank { "(no name)" }}")
+        result
+    } catch (e: Exception) {
+        println("Warning: could not parse profile.json — ${e.message}")
+        UserProfile()
+    }
+}
+
+fun buildProfileSystemPrompt(profile: UserProfile): String {
+    if (profile.name.isBlank() && profile.about.isBlank() && profile.language.isBlank()) return ""
+    return buildString {
+        append("You are a personal AI assistant")
+        if (profile.name.isNotBlank()) append(" for ${profile.name}")
+        append(".")
+        if (profile.about.isNotBlank()) append(" About the user: ${profile.about}.")
+        if (profile.language.isNotBlank()) append(" Always respond in ${profile.language}.")
+        if (profile.style.isNotBlank()) append(" Communication style: ${profile.style}.")
+        if (profile.interests.isNotEmpty()) append(" User's interests: ${profile.interests.joinToString(", ")}.")
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 
 @Serializable
 data class ChatRequest(
@@ -47,6 +92,10 @@ fun main() {
                     .getResource("static/index.html")!!
                     .readText()
                 call.respondText(html, ContentType.Text.Html)
+            }
+
+            get("/api/profile") {
+                call.respond(profile)
             }
 
             post("/api/upload") {
@@ -85,7 +134,13 @@ $loadedData
 
 Answer questions about this data concisely and accurately. Point out patterns, anomalies, or statistics when relevant. If asked for a summary, be structured."""
                 } else {
-                    request.systemPrompt
+                    val profilePrompt = buildProfileSystemPrompt(profile)
+                    val userSystemPrompt = request.systemPrompt
+                    when {
+                        profilePrompt.isBlank() -> userSystemPrompt
+                        userSystemPrompt.isBlank() -> profilePrompt
+                        else -> "$profilePrompt\n\n$userSystemPrompt"
+                    }
                 }
 
                 val model = OllamaChatModel.builder()
